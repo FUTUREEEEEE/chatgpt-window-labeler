@@ -1,0 +1,4 @@
+dist/
+release/
+*.zip
+*.sha256
