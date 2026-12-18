@@ -64,30 +64,96 @@ internal sealed class LabelerContext : ApplicationContext
         hotkeyWindow = new HotkeyWindow(RenameForegroundWindow);
     }
 
-    private void RenameForegroundWindow(IntPtr target)
+
+private void RenameForegroundWindow(IntPtr target)
+{
+        
+    if (!NativeMethods.IsWindow(target))
     {
-        uint processId;
-        NativeMethods.GetWindowThreadProcessId(target, out processId);
-
-        Process process;
-        try { process = Process.GetProcessById((int)processId); }
-        catch { return; }
-
-        if (!process.ProcessName.Equals("ChatGPT", StringComparison.OrdinalIgnoreCase)) return;
-
-        string currentTitle = NativeMethods.GetTitle(target);
-        string currentLabel = currentTitle.StartsWith("ChatGPT - ", StringComparison.Ordinal)
-            ? currentTitle.Substring("ChatGPT - ".Length)
-            : string.Empty;
-
-        string label;
-        if (!LabelDialog.TryShow(target, currentLabel, out label)) return;
-
-        string title = "ChatGPT - " + label.Trim();
-        if (!NativeMethods.SetWindowTextW(target, title)) return;
-
-        NativeMethods.SetForegroundWindow(target);
+                return;
     }
+
+    uint processId;
+    NativeMethods.GetWindowThreadProcessId(target, out processId);
+
+    Process process;
+
+    try
+    {
+        process = Process.GetProcessById((int)processId);
+    }
+    catch (Exception ex)
+    {
+                return;
+    }
+
+    string processName = process.ProcessName;
+    string currentTitle = NativeMethods.GetTitle(target);
+
+            
+    bool isNativeChatGPT = processName.Equals(
+        "ChatGPT", StringComparison.OrdinalIgnoreCase);
+		
+	bool isChromeProcess =
+		processName.Equals("chrome", StringComparison.OrdinalIgnoreCase);
+
+	bool isOriginalChatGPTTitle =
+		string.Equals(currentTitle, "ChatGPT", StringComparison.Ordinal);
+
+	bool isLabeledChatGPTTitle =
+		currentTitle.StartsWith("ChatGPT - ", StringComparison.Ordinal);
+
+			
+	bool isChatGPTAppWindow = isChromeProcess	&& (isOriginalChatGPTTitle || isLabeledChatGPTTitle);
+    	
+		    if (!isNativeChatGPT && !isChatGPTAppWindow)
+    {
+                        return;
+    }
+
+    
+    string currentLabel = currentTitle.StartsWith(
+        "ChatGPT - ", StringComparison.Ordinal)
+        ? currentTitle.Substring("ChatGPT - ".Length)
+        : string.Empty;
+
+    string label;
+
+    bool dialogResult = LabelDialog.TryShow(
+        target, currentLabel, out label);
+
+    
+    if (!dialogResult)
+    {
+                        return;
+    }
+
+    string newTitle = "ChatGPT - " + label.Trim();
+
+    
+    bool result = NativeMethods.SetWindowTextW(target, newTitle);
+
+    if (!result)
+    {
+                    Marshal.GetLastWin32Error());
+
+                return;
+    }
+
+    string actualTitle = NativeMethods.GetTitle(target);
+
+        
+    if (!string.Equals(actualTitle, newTitle, StringComparison.Ordinal))
+    {
+            }
+    else
+    {
+            }
+
+    NativeMethods.SetForegroundWindow(target);
+
+    }
+
 
     protected override void ExitThreadCore()
     {
@@ -164,9 +230,8 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
     {
         if (message.Msg == WmHotkey && message.WParam.ToInt32() == HotkeyId)
         {
-            IntPtr target = NativeMethods.GetForegroundWindow();
-            if (target != IntPtr.Zero) callback(target);
-        }
+            	    IntPtr target = NativeMethods.GetForegroundWindow();
+            if (target != IntPtr.Zero) {        }
         base.WndProc(ref message);
     }
 
@@ -238,6 +303,35 @@ internal static class NativeMethods
 {
     [DllImport("user32.dll")]
     internal static extern IntPtr GetForegroundWindow();
+	
+    internal const uint GwOwner = 4;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetParent(IntPtr window);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetWindow(IntPtr window, uint command);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassNameW(
+        IntPtr window,
+        StringBuilder className,
+        int maxCount);
+
+    internal static string GetWindowClass(IntPtr window)
+    {
+        var className = new StringBuilder(256);
+        GetClassNameW(window, className, className.Capacity);
+        return className.ToString();
+    }
 
     [DllImport("user32.dll")]
     internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
